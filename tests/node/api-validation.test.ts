@@ -6,19 +6,48 @@ import { StrKey } from "@stellar/stellar-sdk";
 import {
   parseAddressParam,
   parseInviteKey,
+  parseNonNegativeIntegerParam,
   parsePositiveIntegerParam,
 } from "../../lib/server/api-validation";
 
-test("parsePositiveIntegerParam accepts positive integer ids", () => {
+test("parsePositiveIntegerParam accepts canonical positive integer ids", () => {
   assert.equal(parsePositiveIntegerParam("7"), 7);
+  assert.equal(parsePositiveIntegerParam("100"), 100);
 });
 
-test("parsePositiveIntegerParam rejects missing and invalid ids", () => {
+test("parsePositiveIntegerParam rejects missing, non-positive, and non-canonical ids", () => {
   assert.equal(parsePositiveIntegerParam(undefined), null);
+  assert.equal(parsePositiveIntegerParam(""), null);
   assert.equal(parsePositiveIntegerParam("0"), null);
   assert.equal(parsePositiveIntegerParam("-1"), null);
   assert.equal(parsePositiveIntegerParam("1.2"), null);
   assert.equal(parsePositiveIntegerParam("abc"), null);
+  assert.equal(parsePositiveIntegerParam("25abc"), null);
+  assert.equal(parsePositiveIntegerParam("1e3"), null);
+  assert.equal(parsePositiveIntegerParam("01"), null);
+  assert.equal(parsePositiveIntegerParam("+5"), null);
+  assert.equal(parsePositiveIntegerParam(" 5 "), null);
+  assert.equal(parsePositiveIntegerParam("0x10"), null);
+});
+
+test("parseNonNegativeIntegerParam accepts canonical non-negative integers", () => {
+  assert.equal(parseNonNegativeIntegerParam("0"), 0);
+  assert.equal(parseNonNegativeIntegerParam("7"), 7);
+  assert.equal(parseNonNegativeIntegerParam("10000"), 10_000);
+});
+
+test("parseNonNegativeIntegerParam rejects missing, negative, and non-canonical values", () => {
+  assert.equal(parseNonNegativeIntegerParam(undefined), null);
+  assert.equal(parseNonNegativeIntegerParam(""), null);
+  assert.equal(parseNonNegativeIntegerParam("-1"), null);
+  assert.equal(parseNonNegativeIntegerParam("1.2"), null);
+  assert.equal(parseNonNegativeIntegerParam("25abc"), null);
+  assert.equal(parseNonNegativeIntegerParam("1e3"), null);
+  assert.equal(parseNonNegativeIntegerParam("00"), null);
+  assert.equal(parseNonNegativeIntegerParam("01"), null);
+  assert.equal(parseNonNegativeIntegerParam("+1"), null);
+  assert.equal(parseNonNegativeIntegerParam(" 0 "), null);
+  assert.equal(parseNonNegativeIntegerParam("0x10"), null);
 });
 
 // Circle's real Stellar Testnet USDC issuer — a known-good G… strkey, so the

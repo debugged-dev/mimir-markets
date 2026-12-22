@@ -6,15 +6,31 @@
  * (falls back to an in-memory buffer when no DB is configured). The x402
  * settlements on Stellar remain the ultimate record.
  *
+ * Query parameters:
+ * - `offset` (optional): canonical base-10 integer in `0..10000` (default `0`).
+ * - `limit` (optional): canonical base-10 integer in `1..100` (default `25`).
+ * Non-canonical values (e.g. `25abc`, `1e3`, leading zeros, whitespace) or
+ * out-of-range values return `400` (`invalid_request`) instead of clamping.
+ *
  * Each revenue row is bound to the canonical purchased-resource digest that
  * was paid for, so the dashboard can attribute earnings per resource and the
  * ledger can prove a payment was consumed against the request it bought.
  */
 
 import { getRevenueSummary } from "@/lib/paid-revenue";
+import { apiError } from "@/lib/api/errors";
 import { authorizeRequest } from "@/lib/api/policy";
+import {
+  parseNonNegativeIntegerParam,
+  parsePositiveIntegerParam,
+} from "@/lib/server/api-validation";
 
 export const dynamic = "force-dynamic";
+
+const DEFAULT_OFFSET = 0;
+const MAX_OFFSET = 10_000;
+const DEFAULT_LIMIT = 25;
+const MAX_LIMIT = 100;
 
 function clientIp(req: Request): string {
   const xff = req.headers.get("x-forwarded-for");
@@ -29,10 +45,42 @@ function clientIp(req: Request): string {
 
 export async function GET(req: Request): Promise<Response> {
   const url = new URL(req.url);
-  const rawOffset = parseInt(url.searchParams.get("offset") || "0", 10);
-  const rawLimit = parseInt(url.searchParams.get("limit") || "25", 10);
-  const offset = Number.isFinite(rawOffset) && rawOffset > 0 ? Math.min(rawOffset, 10_000) : 0;
-  const limit = Number.isFinite(rawLimit) && rawLimit > 0 ? Math.min(rawLimit, 100) : 25;
+  const rawOffset = url.searchParams.get("offset");
+  const rawLimit = url.searchParams.get("limit");
+
+  let offset = DEFAULT_OFFSET;
+  if (rawOffset !== null) {
+    const parsedOffset = parseNonNegativeIntegerParam(rawOffset);
+    if (parsedOffset === null || parsedOffset > MAX_OFFSET) {
+      const err = apiError(
+        "invalid_request",
+        `offset must be an integer between 0 and ${MAX_OFFSET}`,
+        { field: "offset" },
+      );
+      return Response.json(err.body, {
+        status: err.status,
+        headers: { ...err.headers, "cache-control": "no-store" },
+      });
+    }
+    offset = parsedOffset;
+  }
+
+  let limit = DEFAULT_LIMIT;
+  if (rawLimit !== null) {
+    const parsedLimit = parsePositiveIntegerParam(rawLimit);
+    if (parsedLimit === null || parsedLimit > MAX_LIMIT) {
+      const err = apiError(
+        "invalid_request",
+        `limit must be an integer between 1 and ${MAX_LIMIT}`,
+        { field: "limit" },
+      );
+      return Response.json(err.body, {
+        status: err.status,
+        headers: { ...err.headers, "cache-control": "no-store" },
+      });
+    }
+    limit = parsedLimit;
+  }
 
   const auth = await authorizeRequest("public_read", {
     route: "/api/payments/revenue",

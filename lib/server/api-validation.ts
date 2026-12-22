@@ -19,13 +19,29 @@ export function createApiError(code: string, message: string): ApiErrorShape {
   };
 }
 
-export function parsePositiveIntegerParam(value: string | undefined): number | null {
-  if (!value) {
+const CANONICAL_NON_NEGATIVE_INTEGER_PATTERN = /^(0|[1-9]\d*)$/;
+const CANONICAL_POSITIVE_INTEGER_PATTERN = /^[1-9]\d*$/;
+
+export function parseNonNegativeIntegerParam(value: string | undefined): number | null {
+  if (!value || !CANONICAL_NON_NEGATIVE_INTEGER_PATTERN.test(value)) {
     return null;
   }
 
   const parsed = Number(value);
-  if (!Number.isInteger(parsed) || parsed <= 0) {
+  if (!Number.isSafeInteger(parsed) || parsed < 0) {
+    return null;
+  }
+
+  return parsed;
+}
+
+export function parsePositiveIntegerParam(value: string | undefined): number | null {
+  if (!value || !CANONICAL_POSITIVE_INTEGER_PATTERN.test(value)) {
+    return null;
+  }
+
+  const parsed = Number(value);
+  if (!Number.isSafeInteger(parsed) || parsed <= 0) {
     return null;
   }
 
